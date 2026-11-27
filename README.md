@@ -27,6 +27,33 @@ Vorausgesetzt sind **PHP 8.2 oder neuer** und die PHP-Erweiterung **cURL**. Wenn
        └── web.php
    ```
 
+```text
+   /var/www/vhosts/example.org/
+   ├── httpdocs/
+   │   ├── omoc-sync
+   │   |   ├── index.php
+   │   |   ├── api.php
+   │   |   ├── app.css
+   │   |   └── view.js
+   │   ├── raumbelegung
+   │   |   ├── index.php
+   │   |   ├── api.php
+   │   |   ├── app.css
+   │   |   └── view.js
+   |   └── termine
+   |       ├── index.php
+   │       ├── api.php
+   │       ├── app.css
+   │       └── view.js
+   └── churchtools/
+       ├── config.php
+       ├── app.php
+       ├── churchtools.php
+       ├── check.php
+       ├── storage.php
+       └── web.php
+```
+
    Falls der Nachbarordner ebenfalls im Web erreichbar ist, einen anderen privaten Pfad wählen und `$privateDir` in `raumbelegung/api.php` entsprechend anpassen. Wenn `open_basedir` den Zugriff begrenzt, den konkreten privaten Pfad in den PHP-Einstellungen zulassen. PHP muss in diesem Ordner den Unterordner `runtime` erstellen und beschreiben können. Der Cache und die Dateisperren verwenden diesen Ordner.
 3. Die Seite unter `https://subdomain.example.org/raumbelegung/` aufrufen. Alternativ funktioniert der direkte Aufruf von `/raumbelegung/index.php`. Bei einer bestehenden Rewrite-Regel, die alle URLs an eine andere Anwendung umleitet, muss diese die vorhandenen Dateien und den Ordner `/raumbelegung/` durchlassen.
 

@@ -11,8 +11,8 @@ header('Referrer-Policy: no-referrer');
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Raumbelegung</title>
-  <link rel="stylesheet" href="./app.css">
-  <script src="./view.js" defer></script>
+  <link rel="stylesheet" href="./app.css?v=wochenauswahl">
+  <script src="./view.js?v=wochenauswahl" defer></script>
 </head>
 <body>
   <main class="page">
@@ -30,6 +30,7 @@ header('Referrer-Policy: no-referrer');
         <div class="controls">
           <button type="button" id="previous" aria-label="Vorherige Woche" disabled>‹</button>
           <button type="button" id="current" disabled>Diese Woche</button>
+          <button type="button" id="choose-week" aria-haspopup="dialog" aria-controls="week-picker" disabled>Kalender</button>
           <button type="button" id="next" aria-label="Nächste Woche" disabled>›</button>
         </div>
       </div>
@@ -39,6 +40,19 @@ header('Referrer-Policy: no-referrer');
         <table id="calendar"></table>
       </div>
     </section>
+
+    <dialog class="week-picker" id="week-picker" aria-labelledby="week-picker-title">
+      <form method="dialog" id="week-picker-form">
+        <h2 class="full" id="week-picker-title">Woche auswählen</h2>
+        <label class="full">Datum in der gewünschten Woche
+          <input id="week-date" type="date" required autofocus>
+        </label>
+        <div class="full week-picker-actions">
+          <button type="button" id="cancel-week">Abbrechen</button>
+          <button type="submit" class="primary">Woche anzeigen</button>
+        </div>
+      </form>
+    </dialog>
 
     <section class="panel request" id="anfrage" aria-labelledby="request-title" hidden>
       <div class="request-intro">

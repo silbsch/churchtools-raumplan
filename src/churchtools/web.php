@@ -70,7 +70,7 @@ try {
     if ($action === 'schedule') {
         $monday = $todayUtc - ((int) gmdate('N', $todayUtc) - 1) * SECONDS_PER_DAY;
         $week = utcDate($_GET['from'] ?? gmdate('Y-m-d', $monday));
-        if ($week === null || $week < $monday || $week > utcDate($maxDate) || gmdate('N', $week) !== '1') {
+        if ($week === null || $week > utcDate($maxDate) || gmdate('N', $week) !== '1') {
             throw new RoomInputError('Bitte wähle eine gültige Kalenderwoche.', 400);
         }
         $storage = new RoomStorage(__DIR__ . '/runtime');

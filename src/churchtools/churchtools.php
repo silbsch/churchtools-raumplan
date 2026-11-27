@@ -93,8 +93,80 @@ final class ChurchTools
         return $resources;
     }
 
-    public function bookings(array $resourceIds, string $from, string $to, array $statuses): array
+    public function calendars(): array
     {
+        $list = $this->request('api/calendars')['data'] ?? null;
+        if (!is_array($list)) {
+            throw new ChurchToolsError('Unerwartete Daten in GET /calendars.');
+        }
+        return $list;
+    }
+
+    public function appointments(array $calendarIds, string $from, string $to): array
+    {
+        $appointments = [];
+        $filters = '';
+        foreach ($calendarIds as $id) {
+            $filters .= '&calendar_ids%5B%5D=' . $id;
+        }
+        for ($page = 1; $page <= 20; $page++) {
+            $query = '?' . http_build_query(['from' => $from, 'to' => $to, 'page' => $page, 'limit' => 100]);
+            $result = $this->request('api/calendars/appointments', query: $query . $filters);
+            $rows = $result['data'] ?? null;
+            if (!is_array($rows) || !array_is_list($rows)) {
+                throw new ChurchToolsError('Unerwartete Daten in GET /calendars/appointments.');
+            }
+            foreach ($rows as $row) {
+                if (!is_array($row)) {
+                    throw new ChurchToolsError('Unerwarteter Kalendereintrag.');
+                }
+                $base = is_array($row['base'] ?? null) ? $row['base'] + $row : $row;
+                $calendarId = self::referenceId($base['calendar'] ?? null)
+                    ?? self::positiveId($base['calendarId'] ?? null)
+                    ?? self::positiveId($base['categoryId'] ?? null);
+                if ($calendarId === null) {
+                    throw new ChurchToolsError('Kalender-ID im Termin fehlt. Felder: ' . self::fieldTypes($row));
+                }
+                if (!in_array($calendarId, $calendarIds, true) ||
+                    filter_var($base['isInternal'] ?? false, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) !== false) {
+                    continue;
+                }
+                $period = array_key_exists('calculated', $row) ? $row['calculated'] : $base;
+                $start = self::dateTime($period['startDate'] ?? null);
+                $end = self::dateTime($period['endDate'] ?? null);
+                if ($start === null || $end === null || $end < $start) {
+                    throw new ChurchToolsError('Zeitraum im Termin nicht erkannt. Felder: ' . self::fieldTypes($row));
+                }
+                $title = $base['caption'] ?? $base['title'] ?? '';
+                $id = self::positiveId($base['id'] ?? $base['appointmentId'] ?? null);
+                $appointment = [
+                    'calendarId' => $calendarId,
+                    'appointmentId' => $id,
+                    'start' => $start,
+                    'end' => $end,
+                    'title' => is_string($title) && trim($title) !== '' ? trim($title) : 'Termin',
+                    'allDay' => filter_var($base['allDay'] ?? $base['isAllDay'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                ];
+                if ($id === null) {
+                    $appointments[] = $appointment;
+                } else {
+                    $appointments["$calendarId:$id:$start:$end"] = $appointment;
+                }
+            }
+            if (self::lastPage($result, $page)) {
+                return array_values($appointments);
+            }
+        }
+        throw new ChurchToolsError('Zu viele Ergebnisse in GET /calendars/appointments.');
+    }
+
+    public function bookings(
+        array $resourceIds,
+        string $from,
+        string $to,
+        array $statuses,
+        bool $includeAppointmentId = false,
+    ): array {
         $bookings = [];
         $filters = '';
         foreach ($resourceIds as $id) {
@@ -114,8 +186,9 @@ final class ChurchTools
                 if (!is_array($row)) {
                     throw new ChurchToolsError('Unerwarteter Eintrag in GET /bookings.');
                 }
-                $id = self::positiveId($row['resourceId'] ?? null) ?? self::referenceId($row['resource'] ?? null);
-                $status = self::statusId($row);
+                $booking = self::bookingData($row);
+                $id = self::positiveId($booking['resourceId'] ?? null) ?? self::referenceId($booking['resource'] ?? null);
+                $status = self::statusId($booking);
                 if ($status !== null && in_array($status, [BOOKING_PENDING, BOOKING_CONFIRMED, 3, 99], true) &&
                     !in_array($status, $statuses, true)) {
                     continue;
@@ -127,43 +200,63 @@ final class ChurchTools
                     $problem = $id === null ? 'Ressourcen-ID nicht erkannt' : 'Anfragestatus nicht erkannt';
                     throw new ChurchToolsError('GET /bookings: ' . $problem . '. Antwortfelder: ' . self::fieldTypes($row));
                 }
-                // Bei einer Serie haben die konkreten Belegungszeiten Vorrang.
-                $start = self::bookingTime($row['calculatedStartDate'] ?? $row['startDate'] ?? null);
-                $end = self::bookingTime($row['calculatedEndDate'] ?? $row['endDate'] ?? null);
-                if ($end < $start) {
-                    throw new ChurchToolsError('Ungültiger Zeitraum in GET /bookings.');
+                if (array_key_exists('calculated', $row)) {
+                    // Die Serienbasis kann zu einem anderen Datum gehören als dieser Termin.
+                    $period = is_array($row['calculated']) ? $row['calculated'] : [];
+                    $start = self::dateTime($period['startDate'] ?? null);
+                    $end = self::dateTime($period['endDate'] ?? null);
+                } else {
+                    $start = self::dateTime($booking['calculatedStartDate'] ?? $booking['startDate'] ?? null);
+                    $end = self::dateTime($booking['calculatedEndDate'] ?? $booking['endDate'] ?? null);
                 }
-                $bookings[] = ['id' => $id, 'start' => $start, 'end' => $end];
+                if ($start === null || $end === null || $end < $start) {
+                    throw new ChurchToolsError('GET /bookings: Zeitraum nicht erkannt. Antwortfelder: ' . self::fieldTypes($row));
+                }
+                $entry = ['id' => $id, 'start' => $start, 'end' => $end];
+                if ($includeAppointmentId) {
+                    $entry['appointmentId'] = self::positiveId($booking['appointmentId'] ?? null)
+                        ?? self::referenceId($booking['appointment'] ?? null);
+                }
+                $bookings[] = $entry;
             }
-            $pagination = $result['meta']['pagination'] ?? [];
-            $last = $pagination['totalPages'] ?? $pagination['lastPage'] ?? null;
-            if ($last === null || $last === true) {
-                return $bookings;
-            }
-            if ($last === false) {
-                continue;
-            }
-            $last = filter_var($last, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
-            if ($last === false) {
-                throw new ChurchToolsError('Ungültige Seitennummern in GET /bookings.');
-            }
-            if ($page >= $last) {
+            if (self::lastPage($result, $page)) {
                 return $bookings;
             }
         }
         throw new ChurchToolsError('Zu viele Ergebnisse in GET /bookings.');
     }
 
-    private static function bookingTime(mixed $date): int
+    private static function lastPage(array $result, int $page): bool
+    {
+        $pagination = $result['meta']['pagination'] ?? [];
+        $last = $pagination['totalPages'] ?? $pagination['lastPage'] ?? null;
+        if ($last === null || $last === true) {
+            return true;
+        }
+        if ($last === false) {
+            return false;
+        }
+        $last = filter_var($last, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        if ($last === false) {
+            throw new ChurchToolsError('Ungültige Seitennummern von ChurchTools.');
+        }
+        return $page >= $last;
+    }
+
+    private static function bookingData(array $row): array
+    {
+        $booking = is_array($row['booking'] ?? null) ? $row['booking'] : [];
+        $base = is_array($row['base'] ?? null) ? $row['base'] : [];
+        return $booking + $row + $base;
+    }
+
+    private static function dateTime(mixed $date): ?int
     {
         if (!is_string($date) || !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/D', $date)) {
-            throw new ChurchToolsError('Ungültiges Datum in GET /bookings.');
+            return null;
         }
         $timestamp = strtotime($date);
-        if ($timestamp === false) {
-            throw new ChurchToolsError('Ungültiges Datum in GET /bookings.');
-        }
-        return $timestamp;
+        return $timestamp === false ? null : $timestamp;
     }
 
     private static function positiveId(mixed $value): ?int
@@ -193,7 +286,7 @@ final class ChurchTools
             ?? self::referenceId($row['bookingStatus'] ?? null);
     }
 
-    private static function fieldTypes(array $row, bool $includeReferences = true): string
+    private static function fieldTypes(array $row, int $depth = 2): string
     {
         $fields = [];
         foreach (array_slice($row, 0, 35, true) as $key => $value) {
@@ -201,8 +294,9 @@ final class ChurchTools
                 continue;
             }
             $type = get_debug_type($value);
-            if ($includeReferences && is_array($value) && in_array($key, ['resource', 'status', 'bookingStatus'], true)) {
-                $type .= '(' . self::fieldTypes($value, false) . ')';
+            if ($depth > 0 && is_array($value) &&
+                in_array($key, ['booking', 'base', 'calculated', 'calendar', 'resource', 'status', 'bookingStatus'], true)) {
+                $type .= '(' . self::fieldTypes($value, $depth - 1) . ')';
             }
             $fields[] = $key . ':' . $type;
         }
@@ -281,7 +375,7 @@ final class ChurchTools
             'endDate' => gmdate('Y-m-d\TH:i:s\Z', $details['end']),
             'description' => "Name: {$details['name']}\nE-Mail: {$details['email']}\nAnlass: {$details['purpose']}",
         ]);
-        if (!is_array($result['data'] ?? null) || self::statusId($result['data']) !== BOOKING_PENDING) {
+        if (!is_array($result['data'] ?? null) || self::statusId(self::bookingData($result['data'])) !== BOOKING_PENDING) {
             throw new ChurchToolsError('Anfragestatus nach POST /bookings konnte nicht bestätigt werden.');
         }
     }

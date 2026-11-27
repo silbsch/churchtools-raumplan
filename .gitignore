@@ -1,5 +1,6 @@
 # Ignore env file
 .env
+config.php
 
 # ignore sample-folder in root
 /sample/

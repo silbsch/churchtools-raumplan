@@ -32,10 +32,13 @@ p { line-height: 1.55; }
 .panel { margin-bottom: 1.3rem; background: #fff; border: 1px solid var(--line); border-radius: 1rem; }
 .toolbar { display: flex; justify-content: space-between; align-items: center; gap: .8rem 1rem; flex-wrap: wrap; padding: 1.2rem; }
 .toolbar p { font-size: .84rem; margin: .2rem 0 0; }
-.controls { display: flex; gap: .35rem; }
-.controls button, #retry { border: 1px solid var(--line); border-radius: .5rem; padding: .42rem .74rem; background: #fff; color: #19342f; font-weight: 640; }
-.controls button:not(:disabled):hover, #retry:hover { background: var(--accent-light); }
+.controls { display: flex; flex-wrap: wrap; gap: .35rem; }
+.controls button, #retry, #cancel-week { border: 1px solid var(--line); border-radius: .5rem; padding: .42rem .74rem; background: #fff; color: #19342f; font-weight: 640; }
+.controls button:not(:disabled):hover, #retry:hover, #cancel-week:hover { background: var(--accent-light); }
 .controls #previous, .controls #next { font-size: 1.4rem; line-height: 1; }
+.week-picker { width: min(24rem, calc(100% - 2rem)); padding: 1.2rem; border: 1px solid var(--line); border-radius: 1rem; color: inherit; background: #fff; }
+.week-picker::backdrop { background: rgb(25 52 47 / 35%); }
+.week-picker-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
 .calendar-status { margin: 0 1.2rem 1.2rem; color: var(--muted); }
 #retry { margin: 0 1.2rem 1.2rem; }
 .table-wrap { overflow-x: auto; border-radius: 0 0 1rem 1rem; }
@@ -77,5 +80,6 @@ textarea { resize: vertical; }
   th:first-child { padding-left: .65rem; }
 }
 @media (max-width: 24rem) {
+  .controls button { padding-inline: .48rem; }
   form > label, .primary { grid-column: 1 / -1; }
 }

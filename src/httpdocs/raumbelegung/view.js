@@ -48,7 +48,7 @@ function renderSchedule(days) {
     const row = body.insertRow();
     const name = element('th', room.name);
     name.scope = 'row';
-    if (room.requestable) {
+    if (room.requestable && selectedWeek >= todayWeek) {
       const button = element('button', 'Anfragen', 'room-link');
       button.type = 'button';
       button.setAttribute('aria-label', room.name + ' anfragen');
@@ -91,9 +91,10 @@ async function updateWeek() {
   status.hidden = false;
   status.textContent = 'Belegung wird geladen …';
   table.replaceChildren();
-  byId('previous').disabled = selectedWeek <= todayWeek;
+  byId('previous').disabled = false;
   byId('next').disabled = selectedWeek >= lastWeek;
   byId('current').disabled = selectedWeek === todayWeek;
+  if (chooseWeek) chooseWeek.disabled = false;
   byId('week').textContent = dateFmt.format(selectedWeek) + ' – ' + fullDateFmt.format(selectedWeek + 6 * day);
   try {
     const { days } = await get('./api.php?action=schedule&from=' + iso(selectedWeek));
@@ -181,6 +182,29 @@ async function start() {
   setupForm();
   await updateWeek();
 }
+
+const weekPicker = byId('week-picker');
+const weekDate = byId('week-date');
+const chooseWeek = byId('choose-week');
+chooseWeek?.addEventListener('click', () => {
+  weekDate.value = iso(selectedWeek);
+  weekDate.max = iso(lastWeek + 6 * day);
+  weekPicker.showModal();
+  try {
+    weekDate.showPicker?.();
+  } catch {
+    // The input remains usable if the browser blocks opening its picker here.
+  }
+});
+byId('cancel-week')?.addEventListener('click', () => weekPicker.close());
+byId('week-picker-form')?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const targetWeek = weekOf(toDay(weekDate.value));
+  if (!Number.isFinite(targetWeek) || targetWeek > lastWeek) return;
+  weekPicker.close();
+  selectedWeek = targetWeek;
+  updateWeek();
+});
 
 byId('previous').addEventListener('click', () => { selectedWeek -= 7 * day; updateWeek(); });
 byId('next').addEventListener('click', () => { selectedWeek += 7 * day; updateWeek(); });

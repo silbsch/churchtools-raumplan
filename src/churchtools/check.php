@@ -11,6 +11,12 @@ require_once __DIR__ . '/app.php';
 try {
     $config = loadRoomConfig();
     $client = new ChurchTools($config['churchToolsUrl'], $config['token']);
+    if (in_array('--calendars', $argv, true)) {
+        foreach ($client->calendars() as $calendar) {
+            printf("%s\t%s\n", $calendar['id'] ?? '?', $calendar['nameTranslated'] ?? $calendar['name'] ?? '');
+        }
+        exit;
+    }
     $resources = $client->resources();
     if (in_array('--rooms', $argv, true)) {
         foreach ($resources as $resource) {
